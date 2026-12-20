@@ -309,13 +309,15 @@ body.stressed .foot,body.stressed .foot b{color:#ffffff;}
       var pMV=num('pledgeMV'), pLoan=num('pledgeLoan');
       if(pLoan>0){
         var mrN=pMV/pLoan*100, mrS=pMV*MVDROP/pLoan*100;
-        el('maintV').textContent=Math.round(mrS)+'%';
         el('maintBar').style.width=Math.min(100,mrS/300*100)+'%';
-        var mc,mm;
-        if(mrS>=300){mc='var(--green)'; mm='壓測後維持率 '+Math.round(mrS)+'%（壓測前 '+Math.round(mrN)+'%），安全。就算 −40% 也不會被追繳，可以安穩抱住。';}
-        else if(mrS>=200){mc='var(--amber)'; mm='壓測後維持率 '+Math.round(mrS)+'%（壓測前 '+Math.round(mrN)+'%），留意 — 再跌就要準備補擔保或還款。';}
-        else if(mrS>=166){mc='var(--red)'; mm='壓測後維持率 '+Math.round(mrS)+'%（壓測前 '+Math.round(mrN)+'%），危險！很接近斷頭線，股災時可能被追繳。借款太多了。';}
-        else {mc='var(--red)'; mm='壓測後維持率 '+Math.round(mrS)+'%（壓測前 '+Math.round(mrN)+'%），已跌破斷頭線！這種配置遇到股災會被強制平倉、賣在最低點——這正是質押槓桿最大的風險。';}
+        // 燈號依券商「不限用途款項借貸」規定：低於 130% 追繳、補繳要回到 166% 以上
+        var shown=Math.floor(mrS+1e-6), room=Math.floor((1-130/mrS)*100+1e-6);
+        var mc,mm,head='壓測後維持率 '+shown+'%（壓測前 '+Math.floor(mrN+1e-6)+'%），';
+        el('maintV').textContent=shown+'%';
+        if(shown>=166){mc='var(--green)'; mm=head+'過關。大跌 4 成後還在 166% 以上，再跌約 '+room+'% 才會碰到 130% 追繳線。';}
+        else if(shown>=130){mc='var(--amber)'; mm=head+'偏緊。還沒到 130% 追繳線，但再跌約 '+room+'% 就會碰到。建議先還一部分借款，平常維持率抓 300%（借款不超過市值的 1/3）。';}
+        else {mc='var(--red)'; mm=head+'會被追繳。已低於 130% 追繳線，通常要在 2 個營業日內補到 166% 以上，沒補足可能被賣股（斷頭）。借款太多了，平常維持率抓 300%（借款不超過市值的 1/3）比較有空間。';}
+        mm+='<br><span style="font-size:12px; color:var(--faint);">以券商質押規定為準；銀行、證金公司的追繳線可能不同，請看契約。</span>';
         el('maintV').style.color=mc; el('maintBar').style.background=mc; el('maintMsg').innerHTML=mm;
       } else {
         el('maintV').textContent='無質押'; el('maintV').style.color='var(--green)';
