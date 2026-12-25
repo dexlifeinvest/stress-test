@@ -124,6 +124,41 @@ input:focus{outline:none; border-color:var(--accent);}
 .bk:hover{transform:scale(1.03); box-shadow:0 4px 16px var(--glow-sm);}
 body.stressed .foot,body.stressed .foot b{color:#ffffff;}
 @media(max-width:560px){ .buckets{grid-template-columns:repeat(2,minmax(0,1fr));} .metrics{grid-template-columns:1fr;} }
+
+/* ── 質押維持率長條圖（純 CSS，跟著輸入即時變動） ── */
+.mr{margin-top:14px; border:1px solid var(--line); border-radius:12px; padding:14px 14px 12px; background:var(--surface);}
+.mr-hd{display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:14px; font-weight:600;}
+.mr-hd i{font-size:18px; color:var(--muted);}
+.mr-chip{display:none; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; background:var(--red-bg); color:var(--red);}
+.mr.is-stressed .mr-chip{display:inline-block;}
+.mr-sub{font-size:12px; color:var(--muted); margin:2px 0 0;}
+.mr-empty{font-size:13px; color:var(--green); margin-top:6px;}
+.mr-plot{position:relative; padding:26px 0 42px;}
+.mr-area{position:relative; height:200px; border-bottom:1px solid var(--line);}
+.mr-line{position:absolute; left:0; right:0; height:0; border-top:2px dashed currentColor; z-index:2; pointer-events:none;}
+.mr-line span{position:absolute; right:0; bottom:3px; font-size:11px; font-weight:600; line-height:1.4; white-space:nowrap; background:var(--surface); padding:0 5px; border-radius:4px;}
+.mr-line.lo span{bottom:auto; top:4px;}
+.mr-line.g{color:var(--green);} .mr-line.y{color:var(--amber);} .mr-line.r{color:var(--red);}
+.mr-bars{position:absolute; left:4%; top:0; bottom:0; width:54%; display:grid; grid-template-columns:1fr 1fr; gap:16%;}
+.mr-col{position:relative; height:100%; --c:var(--muted);}
+.mr-track{position:absolute; inset:0; overflow:hidden; border-radius:8px 8px 0 0; transition:opacity .25s ease;}
+.mr-bar{position:absolute; inset:0; border-radius:8px 8px 0 0; background-color:var(--c); transform:translateY(100%); transition:transform .55s cubic-bezier(.2,.8,.2,1), background-color .3s ease;}
+.mr-col.pre .mr-bar{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.24) 0 6px,transparent 6px 12px);}
+.mr.is-stressed .mr-col.pre .mr-bar{background-image:none;}
+.mr.is-stressed .mr-col.now .mr-track{opacity:.45;}
+.mr.is-stressed .mr-col.now .mr-val{opacity:.7;}
+.mr-col.cap .mr-track::after{content:''; position:absolute; left:-4px; right:-4px; top:14px; height:7px; background:var(--surface); transform:skewY(-10deg);}
+.mr-val{position:absolute; z-index:3; left:50%; bottom:0; transform:translate(-50%,0); font-size:15px; font-weight:700; line-height:1.3; color:var(--c); white-space:nowrap; background:var(--surface); padding:0 5px; border-radius:5px; transition:transform .55s cubic-bezier(.2,.8,.2,1), opacity .25s ease;}
+.mr-xl{position:absolute; top:calc(100% + 6px); left:50%; transform:translateX(-50%); font-size:12px; color:var(--muted); text-align:center; white-space:nowrap; line-height:1.35;}
+.mr-xl b{color:var(--text); font-weight:600;}
+.mr-msg{font-size:13px; margin:0;}
+.mr-msg p{margin:0 0 4px;}
+.mr-notes{margin:8px 0 0; padding-left:18px; font-size:12px; color:var(--muted);}
+.mr-notes li{margin:2px 0;}
+.mr-src{font-size:11px; color:var(--faint); margin-top:6px;}
+@media(max-width:560px){ .mr-bars{left:2%; width:48%; gap:14%;} .mr-line span{font-size:10px; padding:0 3px;} .mr-val{font-size:14px;} }
+@media (prefers-reduced-motion: reduce){ .mr-bar,.mr-val,.mr-track{transition:none !important;} }
+@media print{ .mr{page-break-inside:avoid;} .mr-bar,.mr-val,.mr-track{transition:none !important;} }
 </style>
 </head>
 <body>
@@ -181,6 +216,33 @@ body.stressed .foot,body.stressed .foot b{color:#ffffff;}
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
       <label class="f">股票總市值（擔保品）<input type="number" id="pledgeMV" min="0" step="1000" placeholder="0"></label>
       <label class="f">質押借款餘額<input type="number" id="pledgeLoan" min="0" step="1000" placeholder="0"></label>
+    </div>
+
+    <div class="mr" id="mrBox">
+      <div class="mr-hd"><i class="ti ti-chart-bar"></i>質押維持率 · 現在 vs 大跌 4 成<span class="mr-chip">股災模擬中</span></div>
+      <div class="mr-empty" id="mrEmpty">沒質押的人這關直接過 ✅ 填上面兩格，就會畫出你的維持率。</div>
+      <div id="mrBody" style="display:none;">
+        <p class="mr-sub">維持率 ＝ 股票市值 ÷ 借款。大跌 4 成就是市值 ×0.6，維持率也跟著 ×0.6。</p>
+        <div class="mr-plot">
+          <div class="mr-area" id="mrArea">
+            <div class="mr-line g" style="bottom:75%;"><span>300% Dex 安全水位</span></div>
+            <div class="mr-line y" style="bottom:41.675%;"><span>166.7% 初始維持率・警戒</span></div>
+            <div class="mr-line r lo" style="bottom:32.5%;"><span>130% 追繳線・再見 👋</span></div>
+            <div class="mr-bars">
+              <div class="mr-col now" id="mrColN"><div class="mr-track"><div class="mr-bar" id="mrBarN"></div></div><div class="mr-val" id="mrValN">0%</div><div class="mr-xl"><b>目前</b><br>現在的市值</div></div>
+              <div class="mr-col pre" id="mrColS"><div class="mr-track"><div class="mr-bar" id="mrBarS"></div></div><div class="mr-val" id="mrValS">0%</div><div class="mr-xl"><b>壓力測試後</b><br>市值 −40%</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="mr-msg" id="mrMsg"></div>
+        <ul class="mr-notes">
+          <li><b>300%</b> ＝ 借款不超過市值的 1/3，大跌 4 成還有 180%，離追繳線有距離。</li>
+          <li><b>166.7%</b> ＝ 借滿市值 6 成的起點；被追繳時也要補回這條線——130 是警報響，166 是警報關。</li>
+          <li><b>130%</b> ＝ 券商追繳線，2 個營業日內沒補回 166%，第 3 個營業日起可能被賣股（斷頭）。</li>
+          <li>維持率只看「會不會被追繳」，不看「賠下去還剩多少」。</li>
+        </ul>
+        <div class="mr-src">柱子顏色：300% 以上綠、130%～300% 黃、低於 130% 紅（Dex 自訂防呆線，非法規）。超過 400% 的柱子畫到頂、中間斷開，數字照實寫。以券商不限用途借貸規定為準，銀行、證金公司的追繳線可能不同。</div>
+      </div>
     </div>
   </div>
 
@@ -314,8 +376,10 @@ body.stressed .foot,body.stressed .foot b{color:#ffffff;}
         var shown=Math.floor(mrS+1e-6), room=Math.floor((1-130/mrS)*100+1e-6);
         var mc,mm,head='壓測後維持率 '+shown+'%（壓測前 '+Math.floor(mrN+1e-6)+'%），';
         el('maintV').textContent=shown+'%';
-        if(shown>=166){mc='var(--green)'; mm=head+'過關。大跌 4 成後還在 166% 以上，再跌約 '+room+'% 才會碰到 130% 追繳線。';}
-        else if(shown>=130){mc='var(--amber)'; mm=head+'偏緊。還沒到 130% 追繳線，但再跌約 '+room+'% 就會碰到。建議先還一部分借款，平常維持率抓 300%（借款不超過市值的 1/3）。';}
+        // 燈號和上方長條圖一致：300% 以上綠（Dex 安全水位）、130%～300% 黃、低於 130% 紅
+        if(mrS>=300-1e-9){mc='var(--green)'; mm=head+'過關。大跌 4 成後還在 300% 安全水位以上，再跌約 '+room+'% 才會碰到 130% 追繳線。';}
+        else if(mrS>=166.7-1e-9){mc='var(--amber)'; mm=head+'沒被追繳，但已經跌破 300% 安全水位。再跌約 '+room+'% 會碰到 130% 追繳線，先不要再多借。';}
+        else if(mrS>=130-1e-9){mc='var(--amber)'; mm=head+'偏緊。還沒到 130% 追繳線，但再跌約 '+room+'% 就會碰到。建議先還一部分借款，平常維持率抓 300%（借款不超過市值的 1/3）。';}
         else {mc='var(--red)'; mm=head+'會被追繳。已低於 130% 追繳線，通常要在 2 個營業日內補到 166% 以上，沒補足可能被賣股（斷頭）。借款太多了，平常維持率抓 300%（借款不超過市值的 1/3）比較有空間。';}
         mm+='<br><span style="font-size:12px; color:var(--faint);">以券商質押規定為準；銀行、證金公司的追繳線可能不同，請看契約。</span>';
         el('maintV').style.color=mc; el('maintBar').style.background=mc; el('maintMsg').innerHTML=mm;
@@ -329,7 +393,58 @@ body.stressed .foot,body.stressed .foot b{color:#ffffff;}
       el('memNote').style.display='none';
       el('result').classList.remove('show');
     }
+    renderMR();
     save(false);
+  }
+
+  // ── 質押維持率長條圖 ──
+  var MR_TOP=400;                                    // 圖的頂端＝400%，超過就斷開畫到頂
+  var reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function mrColor(v){ return v>=300-1e-9?'var(--green)':(v>=130-1e-9?'var(--amber)':'var(--red)'); }
+  function tweenPct(node,to){
+    var from=(typeof node._v==='number')?node._v:0; node._v=to;
+    var finalTxt=Math.round(to).toLocaleString('en-US')+'%';
+    if(node._raf) cancelAnimationFrame(node._raf);
+    if(node._fin) clearTimeout(node._fin);
+    if(reduceMotion||document.hidden||from===to){ node.textContent=finalTxt; return; }
+    var t0=null, dur=550;
+    node._fin=setTimeout(function(){ if(node._raf) cancelAnimationFrame(node._raf); node.textContent=finalTxt; },dur+80);  // 分頁在背景時 rAF 會暫停，保底寫入最終值
+    function step(t){ if(!t0)t0=t; var k=Math.min(1,(t-t0)/dur); k=1-Math.pow(1-k,3);
+      node.textContent=Math.round(from+(to-from)*k).toLocaleString('en-US')+'%';
+      if(k<1) node._raf=requestAnimationFrame(step); }
+    node._raf=requestAnimationFrame(step);
+  }
+  function mrBar(colId,barId,valId,v){
+    var h=Math.min(v,MR_TOP)/MR_TOP, areaH=el('mrArea').clientHeight||200, c=mrColor(v);
+    el(colId).style.setProperty('--c',c);
+    el(colId).classList.toggle('cap',v>MR_TOP);
+    el(barId).style.transform='translateY('+((1-h)*100)+'%)';
+    el(valId).style.transform='translate(-50%,-'+Math.round(h*areaH+4)+'px)';
+    tweenPct(el(valId),v);
+  }
+  function renderMR(){
+    var mv=num('pledgeMV'), loan=num('pledgeLoan');
+    el('mrBox').classList.toggle('is-stressed',stressed);
+    if(!(mv>0&&loan>0)){ el('mrEmpty').style.display='block'; el('mrBody').style.display='none'; return; }
+    el('mrEmpty').style.display='none'; el('mrBody').style.display='block';
+    var mrN=mv/loan*100, mrS=mrN*MVDROP;
+    mrBar('mrColN','mrBarN','mrValN',mrN);
+    mrBar('mrColS','mrBarS','mrValS',mrS);
+    var b=function(t,v){return '<b style="color:'+mrColor(v)+';">'+t+'</b>';};
+    var rN=Math.round(mrN).toLocaleString('en-US')+'%', rS=Math.round(mrS).toLocaleString('en-US')+'%';
+    var html='';
+    if(mrN<130-1e-9){ html+='<p>目前維持率 '+b(rN,mrN)+'，已經低於 130% 追繳線，券商會發追繳通知。</p>'; }
+    else { var drop=(1-1.3*loan/mv)*100;
+      html+= drop<1 ? '<p>目前維持率 '+b(rN,mrN)+'，已經貼著 130% 追繳線，再跌一點點就會被追繳。</p>'
+                    : '<p>目前維持率 '+b(rN,mrN)+'，股價再跌 <b>'+Math.round(drop)+'%</b> 會碰到 130% 追繳線。</p>'; }
+    var s;
+    if(mrS>=300-1e-9) s='還在 300% 安全水位以上，晚上睡得著。';
+    else if(mrS>=166.7-1e-9) s='沒被追繳，但已經跌破 300% 安全水位，先不要再多借。';
+    else if(mrS>=130-1e-9) s='還沒到追繳線，但離 130% 只差一點，建議先還一部分借款。';
+    else s='低於 130% 追繳線，2 個營業日內要補回 166% 以上，沒補足第 3 個營業日起可能被賣股。';
+    html+='<p>大跌 4 成（市值 ×0.6）後剩 '+b(rS,mrS)+'：'+s+'</p>';
+    if(mrN<300-1e-9){ var cap=mv/3; html+='<p style="color:var(--muted);">想回到 300%：借款要降到 '+fmt(cap)+' 以下（市值 ÷ 3），也就是先還約 '+fmt(loan-cap)+'。</p>'; }
+    el('mrMsg').innerHTML=html;
   }
 
   // 亮色／暗色切換（記在 localStorage，下次開頁沿用；按「恢復」不會影響主題）
